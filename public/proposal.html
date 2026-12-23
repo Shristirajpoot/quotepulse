@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proposal View — QuotePulse</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="m9 15 2 2 4-4"/>
+          </svg>
+        </span>
+        <span>QuotePulse</span>
+      </a>
+      <div class="nav-actions">
+        <a href="/" class="btn btn-sm">← Back to Dashboard</a>
+        <a href="#" id="btnEditThis" class="btn btn-sm">Edit Proposal</a>
+        <button class="btn btn-soft btn-sm" id="btnPrint">Print / Save PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="doc-shell" id="docRoot">
+    <div class="card" style="padding:48px; text-align:center; color:var(--ink-muted);">Loading proposal…</div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const code = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).pop() || '');
+    const STATUS_LABELS = {
+      draft: 'Draft',
+      sent: 'Sent — Awaiting Approval',
+      approved: 'Approved & Signed',
+      changes_requested: 'Changes Requested',
+      invoiced: 'Invoiced'
+    };
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function fmtMoney(amount, currency = 'USD') {
+      try {
+        return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(amount) || 0);
+      } catch {
+        return `${currency} ${(Number(amount) || 0).toFixed(2)}`;
+      }
+    }
+    function fmtDate(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    document.getElementById('btnPrint').addEventListener('click', () => window.print());
+
+    async function load() {
+      const root = document.getElementById('docRoot');
+      const res = await fetch(`/api/proposals/${encodeURIComponent(code)}`);
+      if (!res.ok) {
+        root.innerHTML = `<div class="card" style="padding:48px;text-align:center;"><h2>Proposal not found</h2><p style="margin:8px 0 16px;color:var(--ink-muted);">Check the link or head back to the dashboard.</p><a class="btn btn-primary" href="/">Go to QuotePulse</a></div>`;
+        return;
+      }
+      const p = await res.json();
+      document.title = `${p.title} (${p.code}) — QuotePulse`;
+      document.getElementById('btnEditThis').href = `/?edit=${encodeURIComponent(p.code)}`;
+
+      const isInvoice = p.status === 'invoiced' && p.invoiceNumber;
+      const docType = isInvoice ? `INVOICE · ${esc(p.invoiceNumber)}` : `PROPOSAL · ${esc(p.code)}`;
+
+      const rows = (p.lineItems || []).map(it => {
+        const lt = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+        return `
+          <tr>
+            <td><strong>${esc(it.title)}</strong>${it.description ? `<div style="font-size:12.5px;color:var(--ink-muted);margin-top:2px;">${esc(it.description)}</div>` : ''}</td>
+            <td class="num">${esc(it.qty)}</td>
+            <td class="num">${esc(fmtMoney(it.rate, p.currency))}</td>
+            <td class="num"><strong>${esc(fmtMoney(lt, p.currency))}</strong></td>
+          </tr>`;
+      }).join('');
+
+      const milestones = (p.milestones || []).length
+        ? `<div class="doc-sec">
+            <h3>Milestones & Schedule</h3>
+            <table class="doc-table">
+              <thead><tr><th>Milestone</th><th>Target</th><th class="num">Payment %</th><th class="num">Amount</th></tr></thead>
+              <tbody>
+                ${p.milestones.map(m => `
+                  <tr>
+                    <td><strong>${esc(m.title)}</strong></td>
+                    <td>${esc(m.due)}</td>
+                    <td class="num">${esc(m.pct)}%</td>
+                    <td class="num">${esc(fmtMoney(p.totals.total * (Number(m.pct) || 0) / 100, p.currency))}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`
+        : '';
+
+      const commentsHtml = (p.comments || []).length
+        ? `<div class="doc-sec">
+            <h3>Client Notes & Revisions</h3>
+            ${p.comments.map(c => `<div class="comment-card"><strong>${esc(c.author)}</strong> <span style="font-size:11.5px;color:var(--ink-muted);">· ${esc(fmtDate(c.createdAt))}</span><div style="margin-top:4px;">${esc(c.text)}</div></div>`).join('')}
+          </div>`
+        : '';
+
+      const actionArea = p.signature
+        ? `<div class="signed-banner">
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#0b5d40;margin-bottom:3px;">${isInvoice ? 'Approved & Invoiced' : 'Electronically Approved & Signed'}</div>
+              <div style="font-size:13.5px;color:#114231;"><strong>${esc(p.signature.signerName)}</strong> · ${esc(p.signature.signerTitle)}</div>
+              <div style="font-size:12px;color:#2b6b54;">Signed on ${esc(new Date(p.signature.signedAt).toLocaleString())}</div>
+            </div>
+            <div class="sig-font">${esc(p.signature.signerName)}</div>
+          </div>`
+        : `<div class="sign-box no-print">
+            <h3 style="margin-bottom:6px;">Approve & Sign This Proposal</h3>
+            <p style="font-size:13.5px;margin-bottom:14px;">Happy with the scope and pricing? Type your name to lock approval immediately—or request revisions below.</p>
+            <div class="form-grid" style="margin-bottom:12px;">
+              <div class="field">
+                <label>Your Full Name *</label>
+                <input type="text" id="signerName" value="${esc(p.clientName)}" placeholder="Full name" />
+              </div>
+              <div class="field">
+                <label>Title / Role</label>
+                <input type="text" id="signerTitle" placeholder="e.g. Founder, VP Finance" />
+              </div>
+              <div class="field full">
+                <label>Optional Note or Change Request</label>
+                <textarea id="clientNote" placeholder="Leave a quick approval note, or describe any changes you need…"></textarea>
+              </div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn btn-success btn-lg" id="btnApprove">✓ Approve & E-Sign</button>
+              <button class="btn btn-lg" id="btnReqChanges">Request Changes</button>
+            </div>
+          </div>`;
+
+      root.innerHTML = `
+        <article class="doc-paper">
+          <div class="doc-header">
+            <div class="doc-header-top">
+              <div>
+                <div style="font-size:11.5px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#a5adf7;margin-bottom:6px;">${docType}</div>
+                <h1>${esc(p.title)}</h1>
+                <div style="font-size:13.5px;color:#d6dbff;">Prepared by <strong>${esc(p.senderName || 'Shristi Studio')}</strong> for <strong>${esc(p.clientCompany || p.clientName)}</strong></div>
+              </div>
+              <span class="status ${esc(p.status)}" style="background:rgba(255,255,255,0.16);color:#fff;border:1px solid rgba(255,255,255,0.28);">${esc(STATUS_LABELS[p.status] || p.status)}</span>
+            </div>
+            <div class="doc-meta-grid">
+              <div><label>Prepared For</label>${esc(p.clientName)}</div>
+              <div><label>Total Amount</label><strong style="font-size:16px;">${esc(fmtMoney(p.totals.total, p.currency))}</strong></div>
+              <div><label>Valid Until</label>${esc(fmtDate(p.validUntil))}</div>
+              <div><label>Source</label>${p.source === 'claude-mcp' ? '✦ Drafted via Claude MCP' : 'QuotePulse Editor'}</div>
+            </div>
+          </div>
+
+          <div class="doc-body">
+            ${p.summary ? `<div class="doc-sec"><h3>Executive Summary</h3><p>${esc(p.summary)}</p></div>` : ''}
+
+            <div class="doc-sec">
+              <h3>Pricing & Deliverables</h3>
+              <table class="doc-table">
+                <thead>
+                  <tr><th>Deliverable</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr>
+                </thead>
+                <tbody>${rows}</tbody>
+              </table>
+              <div class="totals-box">
+                <div class="tot-row"><span>Subtotal</span><strong>${esc(fmtMoney(p.totals.subtotal, p.currency))}</strong></div>
+                ${p.discountPct > 0 ? `<div class="tot-row"><span>Discount (${esc(p.discountPct)}%)</span><span>-${esc(fmtMoney(p.totals.discountAmount, p.currency))}</span></div>` : ''}
+                ${p.taxPct > 0 ? `<div class="tot-row"><span>Tax (${esc(p.taxPct)}%)</span><span>${esc(fmtMoney(p.totals.taxAmount, p.currency))}</span></div>` : ''}
+                <div class="tot-row grand"><span>Total (${esc(p.currency)})</span><span>${esc(fmtMoney(p.totals.total, p.currency))}</span></div>
+              </div>
+            </div>
+
+            ${milestones}
+
+            <div class="doc-sec" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+              <div>
+                <h3>Payment Terms</h3>
+                <p>${esc(p.paymentTerms || 'Due Net 15 upon approval.')}</p>
+              </div>
+              <div>
+                <h3>Scope Notes & Assumptions</h3>
+                <p>${esc(p.scopeNotes || 'Includes standard review cycles and final source handoff.')}</p>
+              </div>
+            </div>
+
+            ${commentsHtml}
+
+            <div class="doc-sec">${actionArea}</div>
+
+            <div class="doc-sec" style="border-top:1px solid var(--border);padding-top:16px;margin-bottom:0;">
+              <h3>Audit Trail</h3>
+              <ul class="activity-list">
+                ${(p.activity || []).slice().reverse().map(a => `<li><span>${esc(a.text)}</span><span>${esc(new Date(a.at).toLocaleString())}</span></li>`).join('')}
+              </ul>
+            </div>
+          </div>
+        </article>
+        <div style="text-align:center;font-size:12px;color:var(--ink-muted);margin-top:18px;" class="no-print">
+          Powered by <strong>QuotePulse</strong> — Runs on Claude via MCP, with <strong>zero AI inside</strong>.
+        </div>`;
+
+      const btnApprove = document.getElementById('btnApprove');
+      if (btnApprove) {
+        btnApprove.addEventListener('click', async () => {
+          const signerName = document.getElementById('signerName').value.trim();
+          const signerTitle = document.getElementById('signerTitle').value.trim();
+          const note = document.getElementById('clientNote').value.trim();
+          if (!signerName) return toast('Please enter your full name');
+          const r = await fetch(`/api/proposals/${encodeURIComponent(p.code)}/approve`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ signerName, signerTitle, note })
+          });
+          if (r.ok) {
+            toast('Proposal approved & signed!');
+            load();
+          }
+        });
+      }
+      const btnReq = document.getElementById('btnReqChanges');
+      if (btnReq) {
+        btnReq.addEventListener('click', async () => {
+          const author = document.getElementById('signerName').value.trim() || p.clientName;
+          const text = document.getElementById('clientNote').value.trim();
+          if (!text) return toast('Please write your requested changes in the note box');
+          const r = await fetch(`/api/proposals/${encodeURIComponent(p.code)}/request-changes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ author, text })
+          });
+          if (r.ok) {
+            toast('Change request sent!');
+            load();
+          }
+        });
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuotePulse — Proposals & Invoices That Run on Claude (Zero AI Inside)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="m9 15 2 2 4-4"/>
+          </svg>
+        </span>
+        <span>QuotePulse</span>
+        <span class="brand-badge">Zero AI Inside</span>
+      </a>
+      <div class="nav-actions">
+        <a href="/pitch" class="btn btn-sm">Pitch Deck</a>
+        <button class="btn btn-soft btn-sm" id="btnOpenConnect">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+          Connect Claude (MCP)
+        </button>
+        <button class="btn btn-primary btn-sm" id="btnNewProposal">+ New Proposal</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- HERO STRIP -->
+    <section class="hero-strip">
+      <div>
+        <div class="pill-row">
+          <span class="hero-pill">Runs on Customer’s Claude</span>
+          <span class="hero-pill green">$0.00 AI Cost / Customer</span>
+          <span class="hero-pill">Live Auto-Refresh</span>
+        </div>
+        <h1>Client proposals that write themselves in Claude—and close live here.</h1>
+        <p>
+          Paste any client email or brief into Claude. It drafts the scope & pricing straight into QuotePulse via MCP. You edit any number, share a permanent link, collect an e-signature, and convert to an invoice—with <strong>zero AI keys</strong> inside this app.
+        </p>
+      </div>
+      <div class="hero-cta-group">
+        <button class="btn btn-ghost-light" id="btnHeroConnect">Copy MCP Link</button>
+        <button class="btn btn-primary" id="btnHeroNew">+ Draft Manually</button>
+      </div>
+    </section>
+
+    <!-- KPI STRIP -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Pipeline</div>
+        <div class="kpi-val" id="kpiPipeline">$0</div>
+        <div class="kpi-sub"><span id="kpiCount">0</span> proposals live</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Approved & Invoiced</div>
+        <div class="kpi-val" id="kpiWon">$0</div>
+        <div class="kpi-sub"><strong id="kpiWonCount">0</strong> signed by clients</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Awaiting Response</div>
+        <div class="kpi-val" id="kpiAwaiting">$0</div>
+        <div class="kpi-sub"><span id="kpiAwaitingCount">0</span> open with clients</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">AI Cost To Serve</div>
+        <div class="kpi-val">$0.00</div>
+        <div class="kpi-sub"><span id="kpiClaudeCount">0</span> drafted via Claude MCP</div>
+      </div>
+    </section>
+
+    <!-- TOOLBAR -->
+    <div class="toolbar">
+      <div class="tabs" id="statusTabs">
+        <button class="tab active" data-status="all">All</button>
+        <button class="tab" data-status="draft">Drafts</button>
+        <button class="tab" data-status="sent">Sent</button>
+        <button class="tab" data-status="changes_requested">Changes Requested</button>
+        <button class="tab" data-status="approved">Approved</button>
+        <button class="tab" data-status="invoiced">Invoiced</button>
+      </div>
+      <input type="search" class="search-input" id="searchInput" placeholder="Search client, title, or code…" />
+    </div>
+
+    <!-- PROPOSALS TABLE -->
+    <section class="card">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Proposal</th>
+              <th>Client</th>
+              <th>Status</th>
+              <th>Valid Until</th>
+              <th style="text-align:right;">Total</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="proposalsBody">
+            <tr><td colspan="6" class="empty-state">Loading proposals…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- EDITOR MODAL -->
+  <div class="modal-backdrop" id="editorModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <h2 id="editorHeading">Edit Proposal</h2>
+          <div style="font-size:12px; color:var(--ink-muted);" id="editorSub">Every edit recalculates totals deterministically and updates the live client link.</div>
+        </div>
+        <button class="icon-close" id="btnCloseEditor" aria-label="Close">×</button>
+      </div>
+
+      <form id="editorForm" style="display:flex; flex-direction:column; flex:1; overflow:hidden;">
+        <div class="modal-body">
+          <div class="form-grid-3">
+            <div class="field">
+              <label>Proposal Title *</label>
+              <input type="text" id="fTitle" required placeholder="e.g. Q1 Brand Refresh" />
+            </div>
+            <div class="field">
+              <label>Status</label>
+              <select id="fStatus">
+                <option value="draft">Draft</option>
+                <option value="sent">Sent</option>
+                <option value="changes_requested">Changes Requested</option>
+                <option value="approved">Approved</option>
+                <option value="invoiced">Invoiced</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Currency</label>
+              <select id="fCurrency">
+                <option value="USD">USD ($)</option>
+                <option value="INR">INR (₹)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="SGD">SGD (S$)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="field">
+              <label>Client Name *</label>
+              <input type="text" id="fClientName" required placeholder="Maya Patel" />
+            </div>
+            <div class="field">
+              <label>Client Company</label>
+              <input type="text" id="fClientCompany" placeholder="Acme Logistics" />
+            </div>
+            <div class="field">
+              <label>Client Email</label>
+              <input type="email" id="fClientEmail" placeholder="maya@company.com" />
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="field">
+              <label>Sender / Studio Name</label>
+              <input type="text" id="fSenderName" placeholder="Shristi Studio" />
+            </div>
+            <div class="field">
+              <label>Valid Until</label>
+              <input type="date" id="fValidUntil" />
+            </div>
+            <div class="field">
+              <label>Payment Terms</label>
+              <input type="text" id="fPaymentTerms" placeholder="50% upfront, 50% on launch" />
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label>Executive Summary</label>
+              <textarea id="fSummary" placeholder="Short summary of the project goals and outcome…"></textarea>
+            </div>
+            <div class="field">
+              <label>Scope Notes & Assumptions</label>
+              <textarea id="fScopeNotes" placeholder="Revision rounds, exclusions, handoff format…"></textarea>
+            </div>
+          </div>
+
+          <!-- LINE ITEMS -->
+          <div class="section-label">
+            <span>Line Items & Pricing</span>
+            <button type="button" class="btn btn-sm" id="btnAddItem">+ Add Line Item</button>
+          </div>
+          <div id="lineItemsWrap"></div>
+
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:20px; flex-wrap:wrap; margin-top:14px;">
+            <div style="display:flex; gap:12px;">
+              <div class="field" style="width:120px;">
+                <label>Discount (%)</label>
+                <input type="number" id="fDiscountPct" min="0" max="100" step="0.5" value="0" />
+              </div>
+              <div class="field" style="width:120px;">
+                <label>Tax (%)</label>
+                <input type="number" id="fTaxPct" min="0" max="100" step="0.5" value="0" />
+              </div>
+            </div>
+            <div class="totals-box">
+              <div class="tot-row"><span>Subtotal</span><strong id="tSubtotal">$0.00</strong></div>
+              <div class="tot-row"><span>Discount</span><span id="tDiscount">-$0.00</span></div>
+              <div class="tot-row"><span>Tax</span><span id="tTax">$0.00</span></div>
+              <div class="tot-row grand"><span>Total</span><span id="tGrand">$0.00</span></div>
+            </div>
+          </div>
+
+          <!-- MILESTONES -->
+          <div class="section-label">
+            <span>Delivery Milestones</span>
+            <button type="button" class="btn btn-sm" id="btnAddMilestone">+ Add Milestone</button>
+          </div>
+          <div id="milestonesWrap"></div>
+
+          <!-- EXISTING ACTIVITY / COMMENTS -->
+          <div id="editorMetaSection" style="display:none; margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
+            <div class="section-label" style="margin-top:0;"><span>Client Feedback & Audit Trail</span></div>
+            <div id="editorComments"></div>
+            <ul class="activity-list" id="editorActivity"></ul>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-danger btn-sm" id="btnDeleteProposal" style="display:none;">Delete</button>
+            <a class="btn btn-sm" id="btnOpenClientView" href="#" target="_blank" style="display:none;">Open Client Link ↗</a>
+            <button type="button" class="btn btn-sm" id="btnConvertInvoice" style="display:none;">Convert to Invoice</button>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn" id="btnCancelEditor">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="btnSaveEditor">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONNECT CLAUDE MODAL -->
+  <div class="modal-backdrop" id="connectModal">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <div>
+          <h2>Connect QuotePulse to Claude (MCP)</h2>
+          <div style="font-size:12px; color:var(--ink-muted);">Zero AI keys required. Runs 100% on the customer’s own Claude plan.</div>
+        </div>
+        <button class="icon-close" id="btnCloseConnect" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="section-label" style="margin-top:0;"><span>Your Remote MCP URL</span></div>
+        <div class="mcp-url-bar">
+          <code id="mcpUrlText">Loading…</code>
+          <button class="btn btn-primary btn-sm" id="btnCopyMcpUrl">Copy</button>
+        </div>
+
+        <div class="section-label"><span>Option A · Claude.ai (Web / Desktop App)</span></div>
+        <div class="step-item">
+          <span class="step-num">1</span>
+          <div>Open <strong>Claude → Settings → Connectors</strong> and click <strong>Add custom connector</strong>.</div>
+        </div>
+        <div class="step-item">
+          <span class="step-num">2</span>
+          <div>Name it <strong>QuotePulse</strong>, paste the Remote MCP URL above, and save (no auth required for demo).</div>
+        </div>
+        <div class="step-item">
+          <span class="step-num">3</span>
+          <div>Open any chat and paste the sample prompt below—it appears live on this dashboard within seconds!</div>
+        </div>
+
+        <div class="section-label"><span>Option B · Claude Code CLI</span></div>
+        <div class="code-box" id="claudeCodeBox">Loading…</div>
+
+        <div class="section-label"><span>Option C · claude_desktop_config.json</span></div>
+        <div class="code-box" id="desktopConfigBox">Loading…</div>
+
+        <div class="section-label">
+          <span>Try This Prompt in Claude</span>
+          <button class="btn btn-sm" id="btnCopyPrompt">Copy Prompt</button>
+        </div>
+        <div class="code-box" id="samplePromptBox">Create a QuotePulse proposal for Priya Nair at Meridian Pay (priya@meridianpay.io) for a "Mobile Checkout Redesign". Budget items: UX Audit ($1,500), Interactive Prototype ($3,200), Design System Handoff ($1,800). Give a 5% early-sign discount, 0% tax, 50/50 payment terms, and 3 milestones across 4 weeks.</div>
+      </div>
+      <div class="modal-foot">
+        <div style="font-size:12px; color:var(--ink-muted);">6 MCP tools: create, list, get, update, mark_sent, delete</div>
+        <button class="btn btn-primary" id="btnDoneConnect">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
